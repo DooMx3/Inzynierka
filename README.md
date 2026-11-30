@@ -10,7 +10,7 @@
 
 | Workflow | Status | What it checks |
 | --- | --- | --- |
-| [Backend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml) | [![Backend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml) | `mvn test` against PostgreSQL 16, on pull requests that change `backend/` |
+| [Backend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml) | [![Backend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/DooMx3/Inzynierka/actions/workflows/backend-tests.yml) | `mvn test` and `mvn verify -Pintegration-tests` (H2 for integration tests), on pull requests that change `backend/` |
 | [Frontend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/frontend.yml) | [![Frontend tests](https://github.com/DooMx3/Inzynierka/actions/workflows/frontend.yml/badge.svg)](https://github.com/DooMx3/Inzynierka/actions/workflows/frontend.yml) | `bun run test`, on pull requests that change `frontend/` |
 | [Release containers](https://github.com/DooMx3/Inzynierka/actions/workflows/release.yml) | [![Release containers](https://github.com/DooMx3/Inzynierka/actions/workflows/release.yml/badge.svg)](https://github.com/DooMx3/Inzynierka/actions/workflows/release.yml) | Tag `vX.Y.Z`, build & push changed images to GHCR on push to `main` |
 
