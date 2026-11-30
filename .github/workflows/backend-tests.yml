@@ -24,3 +24,6 @@ jobs:
 
       - name: Run backend tests
         run: mvn -f backend/pom.xml test
+
+      - name: Run backend integration tests
+        run: mvn -f backend/pom.xml verify -Pintegration-tests
