@@ -33,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class BottlingServiceTest {
@@ -124,7 +125,7 @@ class BottlingServiceTest {
         .thenReturn(Optional.of(bottling));
     when(batchRepository.findByIdAndOrganisation(replacement.getId(), organisation))
         .thenReturn(Optional.of(replacement));
-    when(bottlingRepository.save(any(Bottling.class)))
+    when(bottlingRepository.saveAndFlush(any(Bottling.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     BottlingResponse response =
@@ -132,7 +133,24 @@ class BottlingServiceTest {
 
     assertEquals(replacement.getId(), response.batchId());
     assertEquals("Reserve", response.name());
-    verify(bottlingRepository).save(bottling);
+    verify(bottlingRepository).saveAndFlush(bottling);
+  }
+
+  @Test
+  void shouldRejectStaleUpdateAfterConcurrentChange() {
+    Bottling bottling = bottling(bottledBatch);
+    when(userRepository.findById(oenologist.getId())).thenReturn(Optional.of(oenologist));
+    when(bottlingRepository.findByIdAndOrganisation(bottling.getId(), organisation))
+        .thenReturn(Optional.of(bottling));
+    when(batchRepository.findByIdAndOrganisation(bottledBatch.getId(), organisation))
+        .thenReturn(Optional.of(bottledBatch));
+    when(bottlingRepository.saveAndFlush(any(Bottling.class)))
+        .thenThrow(new ObjectOptimisticLockingFailureException(Bottling.class, bottling.getId()));
+
+    assertThrows(
+        ResourceConflictException.class,
+        () ->
+            service.update(bottling.getId(), request(bottledBatch.getId(), "Reserve"), oenologist));
   }
 
   @Test
