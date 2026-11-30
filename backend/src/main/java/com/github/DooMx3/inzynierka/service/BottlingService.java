@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -69,7 +70,11 @@ public class BottlingService {
     requireBottlingManager(authenticatedUser);
     Bottling bottling = getActiveBottling(id, organisation);
     applyRequest(bottling, request, organisation);
-    return BottlingResponse.from(bottlingRepository.save(bottling));
+    try {
+      return BottlingResponse.from(bottlingRepository.saveAndFlush(bottling));
+    } catch (OptimisticLockingFailureException ex) {
+      throw new ResourceConflictException("Bottling was modified by another request");
+    }
   }
 
   @Transactional

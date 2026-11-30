@@ -38,4 +38,8 @@ public class Bottling {
 
   @Column(nullable = false)
   private boolean active = true;
+
+  @Version
+  @Column(nullable = false)
+  private Long version;
 }
