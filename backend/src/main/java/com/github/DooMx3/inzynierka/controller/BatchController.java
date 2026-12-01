@@ -43,7 +43,7 @@ public class BatchController {
     @ApiResponse(responseCode = "401", description = "Not authenticated", content = @Content),
     @ApiResponse(
         responseCode = "403",
-        description = "Organisation owner or oenologist required",
+        description = "Organisation owner, oenologist or worker required",
         content = @Content)
   })
   @PostMapping
@@ -62,7 +62,7 @@ public class BatchController {
     @ApiResponse(responseCode = "401", description = "Not authenticated", content = @Content),
     @ApiResponse(
         responseCode = "403",
-        description = "Organisation owner or oenologist required",
+        description = "Organisation owner, oenologist or worker required",
         content = @Content),
     @ApiResponse(
         responseCode = "404",
@@ -86,6 +86,7 @@ public class BatchController {
         content = @Content)
   })
   @GetMapping
+  @PreAuthorize("hasAuthority('OWNER') or hasAuthority('WORKER') or hasAuthority('OENOLOGIST')")
   public ResponseEntity<List<BatchResponse>> getAll(
       @Parameter(hidden = true) @AuthenticationPrincipal User user) {
     return ResponseEntity.ok(batchService.getAll(user));
@@ -102,6 +103,7 @@ public class BatchController {
     @ApiResponse(responseCode = "404", description = "Batch not found", content = @Content)
   })
   @GetMapping("/{id}")
+  @PreAuthorize("hasAuthority('OWNER') or hasAuthority('WORKER') or hasAuthority('OENOLOGIST')")
   public ResponseEntity<BatchResponse> getById(
       @Parameter(description = "Batch identifier") @PathVariable UUID id,
       @Parameter(hidden = true) @AuthenticationPrincipal User user) {

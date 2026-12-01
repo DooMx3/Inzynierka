@@ -108,7 +108,7 @@ public class BatchService {
 
   @Transactional
   public List<BatchResponse> getAll(User user) {
-    Organisation organisation = getActiveOrganisationForReading(user);
+    Organisation organisation = getActiveOrganisationForReading(user, true);
     return batchRepository
         .findByOrganisationAndDeletedFalseOrderByCreatedAtDescIdAsc(organisation)
         .stream()
@@ -118,7 +118,7 @@ public class BatchService {
 
   @Transactional
   public BatchResponse getById(UUID id, User user) {
-    return BatchResponse.from(getActiveBatch(id, getActiveOrganisationForReading(user)));
+    return BatchResponse.from(getActiveBatch(id, getActiveOrganisationForReading(user, true)));
   }
 
   @Transactional
@@ -361,10 +361,15 @@ public class BatchService {
   }
 
   private Organisation getActiveOrganisationForReading(User user) {
+    return getActiveOrganisationForReading(user, false);
+  }
+
+  private Organisation getActiveOrganisationForReading(User user, boolean allowWorker) {
     User authenticatedUser = getAuthenticatedUser(user);
     Organisation organisation = getActiveOrganisation(authenticatedUser);
     if (!authenticatedUser.getRoles().contains(RoleName.OWNER)
-        && !authenticatedUser.getRoles().contains(RoleName.OENOLOGIST)) {
+        && !authenticatedUser.getRoles().contains(RoleName.OENOLOGIST)
+        && !(allowWorker && authenticatedUser.getRoles().contains(RoleName.WORKER))) {
       throw new InsufficientPermissionException(
           "Only the organisation owner or oenologist can access batches");
     }

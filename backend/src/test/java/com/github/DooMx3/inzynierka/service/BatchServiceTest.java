@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -67,7 +68,7 @@ class BatchServiceTest {
             .organisation(organisation)
             .roles(new HashSet<>(Set.of(RoleName.OENOLOGIST)))
             .build();
-    when(userRepository.findById(oenologist.getId())).thenReturn(Optional.of(oenologist));
+    lenient().when(userRepository.findById(oenologist.getId())).thenReturn(Optional.of(oenologist));
   }
 
   @Test
@@ -173,6 +174,28 @@ class BatchServiceTest {
 
     assertEquals(batch.getId(), history.batch().id());
     assertTrue(history.harvestSources().isEmpty());
+  }
+
+  @Test
+  void shouldAllowWorkerToListAndReadBatchesButNotHistory() {
+    User worker =
+        User.builder()
+            .id(UUID.randomUUID())
+            .organisation(organisation)
+            .roles(new HashSet<>(Set.of(RoleName.WORKER)))
+            .build();
+    Batch batch = batch(BatchStage.FERMENTING);
+    when(userRepository.findById(worker.getId())).thenReturn(Optional.of(worker));
+    when(batchRepository.findByOrganisationAndDeletedFalseOrderByCreatedAtDescIdAsc(organisation))
+        .thenReturn(List.of(batch));
+    when(batchRepository.findByIdAndOrganisation(batch.getId(), organisation))
+        .thenReturn(Optional.of(batch));
+
+    assertEquals(1, service.getAll(worker).size());
+    assertEquals(batch.getId(), service.getById(batch.getId(), worker).id());
+    assertThrows(
+        com.github.DooMx3.inzynierka.exceptions.InsufficientPermissionException.class,
+        () -> service.getHistory(batch.getId(), worker));
   }
 
   @Test

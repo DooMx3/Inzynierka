@@ -145,12 +145,28 @@ class HarvestControllerTest {
   }
 
   @Test
-  void shouldRejectOenologist() throws Exception {
+  void shouldAllowOenologistToListHarvestsButNotCreateThem() throws Exception {
+    when(harvestService.getAll(null, user)).thenReturn(List.of(harvest));
+
     mockMvc
         .perform(get(BASE_URL).with(authentication(authWith("OENOLOGIST"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(harvestId.toString()));
+
+    mockMvc
+        .perform(
+            post(BASE_URL)
+                .with(authentication(authWith("OENOLOGIST")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                        {"fieldIds":["%s"],"amountKg":125,"harvestDate":"2026-09-20"}
+                        """
+                        .formatted(fieldId)))
         .andExpect(status().isForbidden());
 
-    verifyNoInteractions(harvestService);
+    verify(harvestService).getAll(null, user);
+    verifyNoMoreInteractions(harvestService);
   }
 
   private Authentication authWith(String... authorities) {
