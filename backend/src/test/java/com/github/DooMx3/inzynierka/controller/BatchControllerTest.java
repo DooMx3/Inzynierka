@@ -253,12 +253,36 @@ class BatchControllerTest {
   }
 
   @Test
-  void shouldRejectWorkerAccess() throws Exception {
+  void shouldAllowWorkerToReadBatchesButNotHistoryOrCreateThem() throws Exception {
+    when(batchService.getAll(user)).thenReturn(List.of(batch));
+    when(batchService.getById(batchId, user)).thenReturn(batch);
+
     mockMvc
         .perform(get(BASE_URL).with(authentication(authWith("WORKER"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(batchId.toString()));
+
+    mockMvc
+        .perform(get(BASE_URL + "/" + batchId).with(authentication(authWith("WORKER"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("Solaris 2026"));
+
+    mockMvc
+        .perform(
+            get(BASE_URL + "/" + batchId + "/history").with(authentication(authWith("WORKER"))))
         .andExpect(status().isForbidden());
 
-    verifyNoInteractions(batchService);
+    mockMvc
+        .perform(
+            post(BASE_URL)
+                .with(authentication(authWith("WORKER")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(batchRequestJson()))
+        .andExpect(status().isForbidden());
+
+    verify(batchService).getAll(user);
+    verify(batchService).getById(batchId, user);
+    verifyNoMoreInteractions(batchService);
   }
 
   private String batchRequestJson() {

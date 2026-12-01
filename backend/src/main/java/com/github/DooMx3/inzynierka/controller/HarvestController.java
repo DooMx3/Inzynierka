@@ -34,6 +34,7 @@ public class HarvestController {
   }
 
   @GetMapping
+  @PreAuthorize("hasAuthority('OWNER') or hasAuthority('WORKER') or hasAuthority('OENOLOGIST')")
   public ResponseEntity<List<HarvestResponse>> getAll(
       @RequestParam(required = false) UUID fieldId,
       @Parameter(hidden = true) @AuthenticationPrincipal User user) {
