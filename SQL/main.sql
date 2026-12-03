@@ -214,6 +214,14 @@ CREATE TABLE "record" (
 	"active"          BOOLEAN NOT NULL DEFAULT true
 );
 
+CREATE TABLE "password_reset_token" (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_hash VARCHAR(255) NOT NULL UNIQUE,
+    user_id UUID NOT NULL REFERENCES "user"("id"),
+    expiry_date TIMESTAMP NOT NULL,
+    used BOOLEAN NOT NULL DEFAULT FALSE
+);
+
 CREATE TABLE "task" (
 	"id"             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 	"organisation_id" UUID NOT NULL REFERENCES "organisation"("id"),
