@@ -61,7 +61,14 @@ class OfferingControllerTest {
     wine.setName("Reserve");
     wine.setDescription("Dry red");
     offering =
-        Offering.builder().id(offeringId).organisation(organisation).wine(wine).price(125).build();
+        Offering.builder()
+            .id(offeringId)
+            .organisation(organisation)
+            .wine(wine)
+            .name("Reserve offering")
+            .description("Aged reserve")
+            .price(125)
+            .build();
   }
 
   @Test
@@ -120,11 +127,12 @@ class OfferingControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"wineId":"%s","price":125}
+                    {"wineId":"%s","name":"Reserve offering","description":"Aged reserve","price":125}
                     """
                         .formatted(wineId)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.id").value(offeringId.toString()));
+        .andExpect(jsonPath("$.id").value(offeringId.toString()))
+        .andExpect(jsonPath("$.name").value("Reserve offering"));
 
     verify(offeringService).create(any(), eq(user));
   }
@@ -138,7 +146,7 @@ class OfferingControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"wineId":"%s","price":-1}
+                    {"wineId":"%s","name":"Reserve offering","price":-1}
                     """
                         .formatted(wineId)))
         .andExpect(status().isBadRequest());
@@ -155,7 +163,7 @@ class OfferingControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"wineId":"%s","price":125}
+                    {"wineId":"%s","name":"Reserve offering","price":125}
                     """
                         .formatted(wineId)))
         .andExpect(status().isForbidden());

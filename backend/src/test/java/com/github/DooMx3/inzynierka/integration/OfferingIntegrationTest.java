@@ -90,7 +90,13 @@ class OfferingIntegrationTest {
   void guestCanReadPersistedOffering() throws Exception {
     Offering offering =
         offeringRepository.save(
-            Offering.builder().organisation(organisation).wine(wine).price(125).build());
+            Offering.builder()
+                .organisation(organisation)
+                .wine(wine)
+                .name("Reserve offering")
+                .description("Aged reserve")
+                .price(125)
+                .build());
 
     mockMvc
         .perform(get(BASE_URL))
@@ -110,7 +116,13 @@ class OfferingIntegrationTest {
   void guestCanReadOfferingBatchHistory() throws Exception {
     Offering offering =
         offeringRepository.save(
-            Offering.builder().organisation(organisation).wine(wine).price(125).build());
+            Offering.builder()
+                .organisation(organisation)
+                .wine(wine)
+                .name("Reserve offering")
+                .description("Aged reserve")
+                .price(125)
+                .build());
 
     mockMvc
         .perform(get(BASE_URL + "/" + offering.getId() + "/history"))
@@ -136,17 +148,19 @@ class OfferingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"wineId":"%s","price":150}
+                    {"wineId":"%s","name":"Reserve offering","description":"Aged reserve","price":150}
                     """
                         .formatted(wine.getId())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.wineId").value(wine.getId().toString()))
+        .andExpect(jsonPath("$.name").value("Reserve offering"))
         .andExpect(jsonPath("$.price").value(150));
 
     mockMvc
         .perform(get(BASE_URL))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].wineName").value("Reserve"))
+        .andExpect(jsonPath("$[0].name").value("Reserve offering"))
         .andExpect(jsonPath("$[0].price").value(150));
 
     org.junit.jupiter.api.Assertions.assertEquals(1, offeringRepository.count());
@@ -176,7 +190,7 @@ class OfferingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"wineId":"%s","price":150}
+                    {"wineId":"%s","name":"Reserve offering","price":150}
                     """
                         .formatted(wine.getId())))
         .andExpect(status().isForbidden());

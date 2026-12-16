@@ -31,4 +31,10 @@ public class Offering {
 
   @Column(nullable = false)
   private int price;
+
+  @Column(nullable = false, length = 255)
+  private String name;
+
+  @Column(columnDefinition = "TEXT")
+  private String description;
 }

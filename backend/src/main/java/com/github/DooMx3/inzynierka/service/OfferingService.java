@@ -50,7 +50,13 @@ public class OfferingService {
     }
 
     Offering offering =
-        Offering.builder().organisation(organisation).wine(wine).price(request.price()).build();
+        Offering.builder()
+            .organisation(organisation)
+            .wine(wine)
+            .name(request.name().trim())
+            .description(normalizeDescription(request.description()))
+            .price(request.price())
+            .build();
     return offeringRepository.save(offering);
   }
 
@@ -104,6 +110,10 @@ public class OfferingService {
             .toList();
     return new BatchHistoryResponse(
         BatchResponse.from(batch), harvestSources, sourceChanges, targetChanges);
+  }
+
+  private String normalizeDescription(String description) {
+    return description == null || description.isBlank() ? null : description.trim();
   }
 
   private Organisation getActiveOwnedOrganisation(User authenticatedUser) {
