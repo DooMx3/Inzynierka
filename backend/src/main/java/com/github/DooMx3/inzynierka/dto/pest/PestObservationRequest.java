@@ -9,7 +9,7 @@ import java.util.UUID;
 
 public record PestObservationRequest(
     @NotNull UUID fieldId,
-    @NotNull PestObservationType type,
+    PestObservationType type,
     @NotBlank @Size(max = 255) String name,
     @NotNull LocalDate observedAt,
-    @Size(max = 2000) String description) {}
+    String description) {}

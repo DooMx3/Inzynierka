@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="DooMx3" id="2026-12-16-001-align-pest-observation-columns">
+        <modifyDataType tableName="pest_observation" columnName="type" newDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="pest_observation" columnName="type" columnDataType="VARCHAR(255)"/>
+        <modifyDataType tableName="pest_observation" columnName="description" newDataType="TEXT"/>
+    </changeSet>
+</databaseChangeLog>

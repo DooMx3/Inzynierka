@@ -25,7 +25,7 @@ public class PestObservation {
   private Field field;
 
   @Enumerated(EnumType.STRING)
-  @Column(nullable = false, length = 16)
+  @Column(length = 255)
   private PestObservationType type;
 
   @Column(nullable = false, length = 255)
@@ -34,7 +34,7 @@ public class PestObservation {
   @Column(name = "observed_at", nullable = false)
   private LocalDate observedAt;
 
-  @Column(length = 2000)
+  @Column(columnDefinition = "TEXT")
   private String description;
 
   @Column(nullable = false)

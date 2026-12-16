@@ -78,7 +78,8 @@ class OfferingServiceTest {
         .thenReturn(Optional.of(wine));
     when(offeringRepository.save(any(Offering.class))).thenReturn(saved);
 
-    Offering result = service.create(new OfferingRequest(wineId, 125), owner);
+    Offering result =
+        service.create(new OfferingRequest(wineId, "Test Wine", "Test Description", 125), owner);
 
     assertEquals(saved, result);
     verify(offeringRepository)
@@ -147,7 +148,9 @@ class OfferingServiceTest {
 
     assertThrows(
         InsufficientPermissionException.class,
-        () -> service.create(new OfferingRequest(UUID.randomUUID(), 125), oenologist));
+        () ->
+            service.create(
+                new OfferingRequest(UUID.randomUUID(), "Test Wine", "", 125), oenologist));
     verifyNoInteractions(bottlingRepository, offeringRepository);
   }
 }
