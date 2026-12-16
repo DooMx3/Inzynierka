@@ -13,12 +13,7 @@
         getOrganisationLogoByIdUrl,
         type Organisation,
     } from "$lib/api/organisation";
-    import {
-        getPlannedSprayingIds,
-        getSprayings,
-        isPlannedSpraying,
-        type SprayingRecord,
-    } from "$lib/api/spraying";
+    import { getSprayings, type SprayingRecord } from "$lib/api/spraying";
     import { getTasks, isTaskOverdue, type TaskItem } from "$lib/api/tasks";
 
     let {
@@ -35,7 +30,6 @@
     let sprayings = $state<SprayingRecord[]>([]);
     let offerings = $state<WineOffering[]>([]);
     let batches = $state<ProductionBatch[]>([]);
-    let plannedSprayingIds = $state<Set<string>>(new Set());
     let loading = $state(true);
 
     const managementLinks = [
@@ -47,7 +41,6 @@
     ] as const;
 
     onMount(async () => {
-        plannedSprayingIds = getPlannedSprayingIds();
         const [
             loadedTasks,
             loadedFields,
@@ -116,6 +109,7 @@
 
     const recentSprayings = $derived(
         [...sprayings]
+            .filter((item) => Boolean(item.sprayingDate?.trim()))
             .sort((a, b) => b.sprayingDate.localeCompare(a.sprayingDate))
             .slice(0, 5),
     );
@@ -131,20 +125,6 @@
             ),
         ];
         return varieties.length > 0 ? varieties.join(", ") : "Estate parcels";
-    };
-
-    const sprayingStatus = (
-        spraying: SprayingRecord,
-    ): { label: string; tone: "danger" | "secondary" | "success" } => {
-        const planned = isPlannedSpraying(spraying, plannedSprayingIds);
-        const todayIso = new Date().toISOString().slice(0, 10);
-        if (planned && spraying.due && spraying.due.slice(0, 10) < todayIso) {
-            return { label: "Overdue", tone: "danger" };
-        }
-        if (planned) {
-            return { label: "Planned", tone: "secondary" };
-        }
-        return { label: "Completed", tone: "success" };
     };
 </script>
 
@@ -416,10 +396,10 @@
             </div>
         </section>
 
-        <!-- 4. Recent & Planned Sprayings -->
+        <!-- 4. Recent Sprayings -->
         <section class="flex flex-col rounded-2xl border border-[#d9cbbd] bg-[#f7f1ea] p-5 shadow-xs">
             <div class="mb-3 flex items-center justify-between gap-2">
-                <h3 class="text-lg font-bold text-[#3f2e22]">Recent &amp; Planned Sprayings</h3>
+                <h3 class="text-lg font-bold text-[#3f2e22]">Recent Sprayings</h3>
                 <a
                     href="/agriculture/sprayings"
                     class="text-xs font-semibold text-[#6b4f3a] hover:text-[#3f2e22] hover:underline"
@@ -431,14 +411,13 @@
                 <table class="w-full border-collapse text-left text-sm">
                     <thead class="bg-[#e4d8cb] text-xs font-bold uppercase tracking-wide text-[#3f2e22]">
                         <tr>
-                            <th class="px-3.5 py-2.5">Date / Due</th>
+                            <th class="px-3.5 py-2.5">Date</th>
                             <th class="px-3.5 py-2.5">Quantity</th>
                             <th class="px-3.5 py-2.5">Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each recentSprayings as spraying (spraying.id)}
-                            {@const status = sprayingStatus(spraying)}
                             <tr class="border-t border-[#e4d8cb] bg-white odd:bg-[#fbf7f2]">
                                 <td class="px-3.5 py-2.5 text-zinc-700">
                                     <span class="block font-medium text-[#3f2e22]">
@@ -454,7 +433,7 @@
                                     {spraying.quantity} L
                                 </td>
                                 <td class="px-3.5 py-2.5">
-                                    <StatusBadge label={status.label} tone={status.tone} />
+                                    <StatusBadge label="Completed" tone="success" />
                                 </td>
                             </tr>
                         {:else}

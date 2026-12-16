@@ -18,10 +18,9 @@ const jsonHeaders = {
     'Content-Type': 'application/json',
 };
 
-const STORAGE_KEY = 'wms_generated_reports_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type SavedReport = {
+export type GeneratedReport = {
     id: string;
     title: string;
     type: ReportType;
@@ -60,28 +59,6 @@ const makeId = () =>
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `rep-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-const readStore = (): SavedReport[] => {
-    if (typeof localStorage === 'undefined') {
-        return [];
-    }
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) {
-            return [];
-        }
-        const parsed: unknown = JSON.parse(raw);
-        return Array.isArray(parsed) ? (parsed as SavedReport[]) : [];
-    } catch {
-        return [];
-    }
-};
-
-const writeStore = (reports: SavedReport[]) => {
-    if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
-    }
-};
 
 export const buildServerReportRequest = (
     params: ReportParameters,
@@ -143,17 +120,10 @@ export const downloadServerReportPdf = async (
     URL.revokeObjectURL(url);
 };
 
-export const getSavedReports = (): SavedReport[] =>
-    readStore().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-export const deleteSavedReport = (id: string): void => {
-    writeStore(readStore().filter((item) => item.id !== id));
-};
-
 export const generateReport = async (
     params: ReportParameters,
     ownerEmail?: string | null,
-): Promise<SavedReport> => {
+): Promise<GeneratedReport> => {
     if (!params.startDate || !params.endDate) {
         throw new Error('Select both start date and end date.');
     }
@@ -184,7 +154,7 @@ export const generateReport = async (
         throw new EmptyReportPeriodError();
     }
 
-    const report: SavedReport = {
+    return {
         id: makeId(),
         title: REPORT_TYPE_LABELS[params.type],
         type: params.type,
@@ -199,8 +169,4 @@ export const generateReport = async (
         serverHtml,
         emailQueuedTo: ownerEmail?.trim() || null,
     };
-
-    const existing = readStore();
-    writeStore([report, ...existing]);
-    return report;
 };

@@ -64,41 +64,15 @@ const readSpraying = (data: unknown): SprayingRecord => {
     };
 };
 
-const serializeDraft = (draft: SprayingDraft, planned = false) => {
-    const sprayingDate = planned
-        ? null
-        : toNullableIsoDateTime(draft.sprayingDate);
-    const due = toNullableIsoDateTime(draft.due);
-
-    return JSON.stringify({
+const serializeDraft = (draft: SprayingDraft) =>
+    JSON.stringify({
         fieldId: draft.fieldId,
         equipmentId: draft.equipmentId,
         substanceId: draft.substanceId,
-        sprayingDate,
+        sprayingDate: toNullableIsoDateTime(draft.sprayingDate),
         quantity: Math.round(draft.quantity),
-        due,
+        due: toNullableIsoDateTime(draft.due),
     });
-};
-
-export const getPlannedSprayingIds = (): Set<string> => new Set();
-
-export const isPlannedSpraying = (
-    record: SprayingRecord,
-    plannedIds?: Set<string>,
-    now: Date = new Date(),
-): boolean => {
-    if (!record.sprayingDate || !record.sprayingDate.trim()) {
-        return true;
-    }
-    if (plannedIds?.has(record.id)) {
-        return true;
-    }
-    const sprayTime = Date.parse(record.sprayingDate);
-    if (!Number.isNaN(sprayTime) && sprayTime > now.getTime()) {
-        return true;
-    }
-    return false;
-};
 
 export const getSprayings = async (): Promise<SprayingRecord[]> => {
     const response = await apiFetch('/api/spraying', {
@@ -112,14 +86,11 @@ export const getSprayings = async (): Promise<SprayingRecord[]> => {
     return data.map(readSpraying).filter((item) => Boolean(item.id));
 };
 
-export const createSpraying = async (
-    draft: SprayingDraft,
-    planned = false,
-): Promise<SprayingRecord> => {
+export const createSpraying = async (draft: SprayingDraft): Promise<SprayingRecord> => {
     const response = await apiFetch('/api/spraying', {
         method: 'POST',
         headers: jsonHeaders,
-        body: serializeDraft(draft, planned),
+        body: serializeDraft(draft),
     });
     await ensureOk(response);
     return readSpraying(await response.json());
@@ -128,12 +99,11 @@ export const createSpraying = async (
 export const updateSpraying = async (
     id: string,
     draft: SprayingDraft,
-    planned = false,
 ): Promise<SprayingRecord> => {
     const response = await apiFetch(`/api/spraying/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: jsonHeaders,
-        body: serializeDraft(draft, planned),
+        body: serializeDraft(draft),
     });
     await ensureOk(response);
     return readSpraying(await response.json());

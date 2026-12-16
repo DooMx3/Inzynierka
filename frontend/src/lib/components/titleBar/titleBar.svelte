@@ -53,7 +53,7 @@
         {
             label: "Spraying",
             section: "Field work",
-            path: "/agriculture/spraying",
+            path: "/agriculture/sprayings",
             keywords: "treatments protection pesticides agriculture",
             roles: ["OWNER", "WORKER"],
         },

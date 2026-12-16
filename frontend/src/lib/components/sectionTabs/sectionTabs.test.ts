@@ -4,7 +4,7 @@ import SectionTabs from './sectionTabs.svelte';
 
 const tabs = [
     { label: 'Sprayings', href: '/agriculture/sprayings' },
-    { label: 'Planned sprayings', href: '/agriculture/planned-sprayings', badge: 2 },
+    { label: 'Pests & diseases', href: '/agriculture/pests', badge: 2 },
     { label: 'Harvests', href: '/agriculture/harvests' },
 ];
 
@@ -12,10 +12,10 @@ describe('SectionTabs', () => {
     it('marks the active tab with aria-current and renders badges', () => {
         render(SectionTabs, {
             tabs,
-            currentPath: '/agriculture/planned-sprayings',
+            currentPath: '/agriculture/pests',
         });
 
-        const active = screen.getByRole('link', { name: /Planned sprayings/i });
+        const active = screen.getByRole('link', { name: /Pests & diseases/i });
         const inactive = screen.getByRole('link', { name: 'Sprayings' });
 
         expect(active).toHaveAttribute('aria-current', 'page');

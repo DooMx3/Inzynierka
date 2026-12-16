@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import ReportsPanel from './reportsPanel.svelte';
-import { getSavedReports } from '$lib/api/reports';
 import { setUser } from '$lib/stores/session.svelte';
 
 const ownerUser = {
@@ -113,7 +112,7 @@ describe('ReportsPanel', () => {
         ).not.toBeInTheDocument();
     });
 
-    it('generates a Production efficiency report, shows confirmation modal, highlights row, and expands KPI summary on click', async () => {
+    it('generates a Production efficiency report, shows confirmation modal, and displays KPI summary', async () => {
         localStorage.setItem('wms_production_batches_v1', JSON.stringify(sampleBatches));
         globalThis.fetch = buildFetchMock();
 
@@ -131,38 +130,30 @@ describe('ReportsPanel', () => {
 
         await fireEvent.click(within(generatorRegion).getByRole('button', { name: 'Generate' }));
 
-        // Confirmation modal matches Fig. 3.62
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByText('Report generated')).toBeInTheDocument();
         expect(
             within(dialog).getByText(
-                /Report has been generated and saved below\. Email delivery to anna@vineyard\.pl is queued \(pending backend mail endpoint\)\./,
+                /Report has been generated\. You can download PDF or CSV below\. Email delivery to anna@vineyard\.pl is queued \(pending backend mail endpoint\)\./,
             ),
         ).toBeInTheDocument();
 
         await fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-        // Newly generated report appears in ResultsTable and is highlighted
-        const resultsRegion = screen.getByRole('region', { name: 'Results' });
-        const titleCell = within(resultsRegion).getByText('Production efficiency report');
-        const reportRow = titleCell.closest('tr')!;
-        expect(reportRow).toHaveAttribute('data-highlighted', 'true');
-        expect(within(reportRow).getByText('2026-01-01 – 2026-12-31')).toBeInTheDocument();
-
-        // KPI summary is initially collapsed; clicking the row expands it
-        expect(within(resultsRegion).queryByText('Yield per hectare')).not.toBeInTheDocument();
-        await fireEvent.click(titleCell);
-
-        expect(within(resultsRegion).getByText('Yield per hectare')).toBeInTheDocument();
-        expect(within(resultsRegion).getByText('650 kg/ha')).toBeInTheDocument();
-        expect(within(resultsRegion).getByText('Avg. harvest to bottling')).toBeInTheDocument();
-        expect(within(resultsRegion).getByText('Spoiled batches')).toBeInTheDocument();
-        expect(within(resultsRegion).getByText('Bottled output')).toBeInTheDocument();
-        expect(within(resultsRegion).getAllByText('420 L')).toHaveLength(2);
+        const reportRegion = screen.getByRole('region', { name: 'Generated report' });
+        expect(within(reportRegion).getByText('Production efficiency report')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('Period 2026-01-01 – 2026-12-31')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('Yield per hectare')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('650 kg/ha')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('Avg. harvest to bottling')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('Spoiled batches')).toBeInTheDocument();
+        expect(within(reportRegion).getByText('Bottled output')).toBeInTheDocument();
+        expect(within(reportRegion).getAllByText('420 L')).toHaveLength(2);
         expect(
-            within(resultsRegion).getByText('BATCH-1001 · Solaris Reserve'),
+            within(reportRegion).getByText('BATCH-1001 · Solaris Reserve'),
         ).toBeInTheDocument();
+        expect(localStorage.getItem('wms_generated_reports_v1')).toBeNull();
     });
 
     it('displays empty-period alert without crashing when no data exists in the selected date range', async () => {
@@ -186,7 +177,8 @@ describe('ReportsPanel', () => {
             'No vineyard or production data was found for the selected time period.',
         );
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(getSavedReports()).toHaveLength(0);
+        expect(screen.queryByRole('region', { name: 'Generated report' })).not.toBeInTheDocument();
+        expect(localStorage.getItem('wms_generated_reports_v1')).toBeNull();
     });
 
     it('switches contextual parameter inputs when changing report type', async () => {
@@ -197,7 +189,6 @@ describe('ReportsPanel', () => {
         const generatorRegion = await screen.findByRole('region', { name: 'Generate report' });
         expect(within(generatorRegion).getByLabelText('Batch filter')).toBeInTheDocument();
 
-        // Switch to Diversity of grapevine varieties -> Field filter
         await fireEvent.click(within(generatorRegion).getByLabelText('Report type'));
         await fireEvent.click(
             within(generatorRegion).getByRole('option', {
@@ -206,14 +197,12 @@ describe('ReportsPanel', () => {
         );
         expect(within(generatorRegion).getByLabelText('Field filter')).toBeInTheDocument();
 
-        // Switch to Vineyard operations report -> Operation category
         await fireEvent.click(within(generatorRegion).getByLabelText('Report type'));
         await fireEvent.click(
             within(generatorRegion).getByRole('option', { name: 'Vineyard operations report' }),
         );
         expect(within(generatorRegion).getByLabelText('Operation category')).toBeInTheDocument();
 
-        // Switch to Historical trend report -> Aggregation level
         await fireEvent.click(within(generatorRegion).getByLabelText('Report type'));
         await fireEvent.click(
             within(generatorRegion).getByRole('option', { name: 'Historical trend report' }),
@@ -221,7 +210,7 @@ describe('ReportsPanel', () => {
         expect(within(generatorRegion).getByLabelText('Aggregation level')).toBeInTheDocument();
     });
 
-    it('exports CSV, triggers print, and deletes a saved report after confirmation', async () => {
+    it('exports CSV, downloads PDF, and triggers print for the generated report', async () => {
         localStorage.setItem('wms_production_batches_v1', JSON.stringify(sampleBatches));
         globalThis.fetch = buildFetchMock();
 
@@ -254,42 +243,20 @@ describe('ReportsPanel', () => {
             const createdDialog = await screen.findByRole('dialog');
             await fireEvent.click(within(createdDialog).getByRole('button', { name: 'OK' }));
 
-            const resultsRegion = screen.getByRole('region', { name: 'Results' });
-            const row = within(resultsRegion)
-                .getByText('Production efficiency report')
-                .closest('tr')!;
+            const reportRegion = screen.getByRole('region', { name: 'Generated report' });
 
-            // Download PDF action from POST /api/reports/{type}/pdf
-            await fireEvent.click(within(row).getByRole('button', { name: 'Download PDF' }));
+            await fireEvent.click(within(reportRegion).getByRole('button', { name: 'Download PDF' }));
             await waitFor(() => {
                 expect(createObjectURLMock).toHaveBeenCalledTimes(1);
             });
 
-            // Export CSV action
-            await fireEvent.click(within(row).getByRole('button', { name: 'Export CSV' }));
+            await fireEvent.click(within(reportRegion).getByRole('button', { name: 'Export CSV' }));
             expect(createObjectURLMock).toHaveBeenCalledTimes(2);
             expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-report-csv');
 
-            // Print action
-            await fireEvent.click(within(row).getByRole('button', { name: 'Print' }));
+            await fireEvent.click(within(reportRegion).getByRole('button', { name: 'Print' }));
             expect(printMock).toHaveBeenCalledTimes(1);
-
-            // Delete action with ConfirmationDialog
-            await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
-            const confirmDialog = await screen.findByRole('dialog');
-            expect(within(confirmDialog).getByText('Delete report')).toBeInTheDocument();
-            expect(
-                within(confirmDialog).getByText(/Production efficiency report/),
-            ).toBeInTheDocument();
-
-            await fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
-
-            await waitFor(() => {
-                expect(
-                    within(resultsRegion).queryByText('Production efficiency report'),
-                ).not.toBeInTheDocument();
-            });
-            expect(getSavedReports()).toHaveLength(0);
+            expect(localStorage.getItem('wms_generated_reports_v1')).toBeNull();
         } finally {
             URL.createObjectURL = originalCreateObjectURL;
             URL.revokeObjectURL = originalRevokeObjectURL;

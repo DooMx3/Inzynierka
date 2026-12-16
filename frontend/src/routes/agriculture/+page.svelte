@@ -6,11 +6,6 @@
             href: "/agriculture/sprayings",
         },
         {
-            title: "Planned Sprayings",
-            description: "Schedule upcoming vineyard sprayings with due dates and mark them completed.",
-            href: "/agriculture/planned-sprayings",
-        },
-        {
             title: "Pests & Plant Diseases",
             description: "Record observed pests and plant diseases on specific vineyard fields.",
             href: "/agriculture/pests",

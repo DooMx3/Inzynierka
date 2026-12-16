@@ -1,26 +1,18 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import closeIcon from "$lib/assets/close.svg?raw";
-    import ConfirmationDialog from "$lib/components/confirmationDialog/confirmationDialog.svelte";
     import FormWindow from "$lib/components/formWindow/formWindow.svelte";
     import StatusBadge, { type BadgeTone } from "$lib/components/statusBadge/statusBadge.svelte";
-    import ResultsTable from "$lib/components/tableComponents/resultsTable/resultsTable.svelte";
-    import ResultsToolbar from "$lib/components/tableComponents/resultsToolbar/resultsToolbar.svelte";
-    import TableRow from "$lib/components/tableComponents/tableRow/tableRow.svelte";
     import ReportGeneratorCard from "./reportGeneratorCard.svelte";
     import ReportKpiSummary from "./reportKpiSummary.svelte";
     import { getBatches, type ProductionBatch } from "$lib/api/batches";
     import { getFields, type VineyardField } from "$lib/api/fields";
     import {
-        deleteSavedReport,
         downloadServerReportPdf,
         generateReport,
-        getSavedReports,
-        type SavedReport,
+        type GeneratedReport,
     } from "$lib/api/reports";
     import {
         formatReportAsCsv,
-        REPORT_TYPE_LABELS,
         type ReportParameters,
         type ReportType,
     } from "$lib/functions/reportCalculators";
@@ -33,29 +25,21 @@
         HISTORICAL_TRENDS: { label: "Historical trend", tone: "dark" },
     };
 
-    let savedReports = $state<SavedReport[]>([]);
     let fields = $state<VineyardField[]>([]);
     let batches = $state<ProductionBatch[]>([]);
     let loading = $state(true);
 
     let generating = $state(false);
     let generateError = $state("");
-    let latestGeneratedId = $state<string | null>(null);
-    let generatedModalReport = $state<SavedReport | null>(null);
-
-    let query = $state("");
-    let sort = $state("newest");
-    let filter = $state("all");
-
-    let deletingReport = $state<SavedReport | null>(null);
-    let downloadingPdfId = $state<string | null>(null);
+    let currentReport = $state<GeneratedReport | null>(null);
+    let generatedModalReport = $state<GeneratedReport | null>(null);
+    let downloadingPdf = $state(false);
 
     const isOwner = $derived(Boolean(session.user?.roles?.includes("OWNER")));
 
-    const load = async () => {
+    const loadFilters = async () => {
         loading = true;
         try {
-            savedReports = getSavedReports();
             const [loadedFields, loadedBatches] = await Promise.all([
                 getFields().catch(() => []),
                 getBatches().catch(() => []),
@@ -72,60 +56,7 @@
             loading = false;
             return;
         }
-        void load();
-    });
-
-    const formatGeneratedDate = (isoDate: string): string => {
-        if (!isoDate) {
-            return "—";
-        }
-        return isoDate.slice(0, 10);
-    };
-
-    const visibleReports = $derived.by(() => {
-        const needle = query.trim().toLowerCase();
-
-        const matched = savedReports.filter((report) => {
-            if (filter !== "all" && report.type !== filter) {
-                return false;
-            }
-            if (!needle) {
-                return true;
-            }
-            const haystack = [
-                report.title,
-                REPORT_TYPE_LABELS[report.type] ?? report.type,
-                report.startDate,
-                report.endDate,
-                `${report.startDate} – ${report.endDate}`,
-                `${report.startDate} to ${report.endDate}`,
-                report.content.summary,
-            ]
-                .join(" ")
-                .toLowerCase();
-            return haystack.includes(needle);
-        });
-
-        matched.sort((left, right) => {
-            if (sort === "oldest") {
-                return left.createdAt.localeCompare(right.createdAt);
-            }
-            if (sort === "period") {
-                return (
-                    right.startDate.localeCompare(left.startDate) ||
-                    right.createdAt.localeCompare(left.createdAt)
-                );
-            }
-            if (sort === "title") {
-                return (
-                    left.title.localeCompare(right.title) ||
-                    right.createdAt.localeCompare(left.createdAt)
-                );
-            }
-            return right.createdAt.localeCompare(left.createdAt);
-        });
-
-        return matched;
+        void loadFilters();
     });
 
     const handleGenerate = async (params: ReportParameters) => {
@@ -136,10 +67,10 @@
         generateError = "";
         try {
             const created = await generateReport(params, session.user?.email ?? null);
-            savedReports = getSavedReports();
-            latestGeneratedId = created.id;
+            currentReport = created;
             generatedModalReport = created;
         } catch (error) {
+            currentReport = null;
             generateError =
                 error instanceof Error ? error.message : "Could not generate report.";
         } finally {
@@ -147,7 +78,7 @@
         }
     };
 
-    const exportReportCsv = (report: SavedReport) => {
+    const exportReportCsv = (report: GeneratedReport) => {
         const csv = formatReportAsCsv(
             report.title,
             report.startDate,
@@ -166,11 +97,11 @@
         URL.revokeObjectURL(url);
     };
 
-    const downloadReportPdf = async (report: SavedReport) => {
-        if (downloadingPdfId) {
+    const downloadReportPdf = async (report: GeneratedReport) => {
+        if (downloadingPdf) {
             return;
         }
-        downloadingPdfId = report.id;
+        downloadingPdf = true;
         generateError = "";
         try {
             const slug = report.type.toLowerCase().replace(/_/g, "-");
@@ -182,7 +113,7 @@
             generateError =
                 error instanceof Error ? error.message : "Could not download report PDF.";
         } finally {
-            downloadingPdfId = null;
+            downloadingPdf = false;
         }
     };
 
@@ -190,19 +121,6 @@
         if (typeof window !== "undefined" && typeof window.print === "function") {
             window.print();
         }
-    };
-
-    const confirmDelete = () => {
-        if (!deletingReport) {
-            return;
-        }
-        const targetId = deletingReport.id;
-        deleteSavedReport(targetId);
-        savedReports = getSavedReports();
-        if (latestGeneratedId === targetId) {
-            latestGeneratedId = null;
-        }
-        deletingReport = null;
     };
 </script>
 
@@ -223,123 +141,59 @@
             onGenerate={handleGenerate}
         />
 
-        <ResultsToolbar
-            bind:query
-            bind:sort
-            bind:filter
-            searchLabel="What report are you looking for?"
-            searchPlaceholder="Search by report title, summary, or period..."
-            sortOptions={[
-                { value: "newest", label: "Newest first" },
-                { value: "oldest", label: "Oldest first" },
-                { value: "period", label: "Period start" },
-                { value: "title", label: "Report type" },
-            ]}
-            filterOptions={[
-                { value: "all", label: "All report types" },
-                {
-                    value: "PRODUCTION_EFFICIENCY",
-                    label: REPORT_TYPE_LABELS.PRODUCTION_EFFICIENCY,
-                },
-                {
-                    value: "GRAPEVINE_DIVERSITY",
-                    label: REPORT_TYPE_LABELS.GRAPEVINE_DIVERSITY,
-                },
-                {
-                    value: "VINEYARD_OPERATIONS",
-                    label: REPORT_TYPE_LABELS.VINEYARD_OPERATIONS,
-                },
-                {
-                    value: "HISTORICAL_TRENDS",
-                    label: REPORT_TYPE_LABELS.HISTORICAL_TRENDS,
-                },
-            ]}
-            onSearch={() => {}}
-        />
-
         {#if loading}
-            <p class="text-sm text-zinc-700">Loading saved reports...</p>
-        {:else}
-            <ResultsTable
-                rows={visibleReports}
-                highlightedId={latestGeneratedId ?? undefined}
-                emptyLabel={savedReports.length === 0
-                    ? "No reports generated yet. Choose parameters above to generate your first report."
-                    : "No saved reports match your current filters."}
+            <p class="text-sm text-zinc-700">Loading report filters...</p>
+        {:else if currentReport}
+            {@const category = SHORT_CATEGORY_LABELS[currentReport.type]}
+            <section
+                class="flex flex-col gap-4 rounded-xl border border-[#d9cbbd] bg-[#fbf7f2] p-5 shadow-sm"
+                aria-label="Generated report"
             >
-                {#snippet head()}
-                    <th class="px-4 py-3 font-bold">Report</th>
-                    <th class="px-4 py-3 font-bold">Category</th>
-                    <th class="px-4 py-3 font-bold">Period</th>
-                    <th class="px-4 py-3 font-bold">Generated</th>
-                    <th class="px-4 py-3 text-right font-bold">Actions</th>
-                {/snippet}
-                {#snippet row(report, index)}
-                    {@const category = SHORT_CATEGORY_LABELS[report.type]}
-                    <TableRow
-                        {index}
-                        expandOnRowClick={true}
-                        highlighted={latestGeneratedId === report.id}
-                        autoScrollWhenHighlighted={true}
-                        expandLabel={`Toggle KPI summary for ${report.title} (${report.startDate} to ${report.endDate})`}
-                    >
-                        {#snippet cells()}
-                            <td class="px-4 py-3 font-medium text-[#3f2e22]">
-                                {report.title}
-                            </td>
-                            <td class="px-4 py-3">
-                                <StatusBadge label={category.label} tone={category.tone} />
-                            </td>
-                            <td class="px-4 py-3 text-zinc-700">
-                                {report.startDate} – {report.endDate}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-700">
-                                {formatGeneratedDate(report.createdAt)}
-                            </td>
-                        {/snippet}
-                        {#snippet actions()}
-                            <button
-                                type="button"
-                                disabled={downloadingPdfId === report.id}
-                                onclick={() => void downloadReportPdf(report)}
-                                class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#3f2e22] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#5a4230] disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {downloadingPdfId === report.id ? "PDF..." : "Download PDF"}
-                            </button>
-                            <button
-                                type="button"
-                                onclick={() => exportReportCsv(report)}
-                                class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6b4f3a] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#5a4230]"
-                            >
-                                Export CSV
-                            </button>
-                            <button
-                                type="button"
-                                onclick={printReport}
-                                class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#8c735c] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#755f4b]"
-                            >
-                                Print
-                            </button>
-                            <button
-                                type="button"
-                                onclick={() => {
-                                    deletingReport = report;
-                                }}
-                                class="action-btn inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#8f3d32] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#783229]"
-                            >
-                                <span class="h-4 w-4 shrink-0" aria-hidden="true">
-                                    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                                    {@html closeIcon}
-                                </span>
-                                <span>Delete</span>
-                            </button>
-                        {/snippet}
-                        {#snippet details()}
-                            <ReportKpiSummary content={report.content} />
-                        {/snippet}
-                    </TableRow>
-                {/snippet}
-            </ResultsTable>
+                <div class="flex flex-col gap-3 border-b border-[#e4d8cb] pb-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-lg font-semibold text-[#3f2e22]">
+                                {currentReport.title}
+                            </h2>
+                            <StatusBadge label={category.label} tone={category.tone} />
+                        </div>
+                        <p class="text-sm text-zinc-600">
+                            Period {currentReport.startDate} – {currentReport.endDate}
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            disabled={downloadingPdf}
+                            onclick={() => void downloadReportPdf(currentReport)}
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#3f2e22] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#5a4230] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {downloadingPdf ? "PDF..." : "Download PDF"}
+                        </button>
+                        <button
+                            type="button"
+                            onclick={() => exportReportCsv(currentReport)}
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6b4f3a] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#5a4230]"
+                        >
+                            Export CSV
+                        </button>
+                        <button
+                            type="button"
+                            onclick={printReport}
+                            class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#8c735c] px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#755f4b]"
+                        >
+                            Print
+                        </button>
+                    </div>
+                </div>
+
+                <ReportKpiSummary content={currentReport.content} />
+            </section>
+        {:else}
+            <p class="rounded-xl border border-dashed border-[#d9cbbd] bg-[#fbf7f2] px-4 py-6 text-center text-sm text-zinc-600">
+                Choose parameters above to generate a report. Results are available for download
+                only and are not saved.
+            </p>
         {/if}
     {/if}
 </div>
@@ -355,8 +209,8 @@
     >
         <div class="flex flex-col gap-5">
             <p class="text-base leading-relaxed text-zinc-800">
-                Report has been generated and saved below. Email delivery to {recipientEmail} is
-                queued (pending backend mail endpoint).
+                Report has been generated. You can download PDF or CSV below. Email delivery to
+                {recipientEmail} is queued (pending backend mail endpoint).
             </p>
             <div class="flex justify-end">
                 <button
@@ -370,22 +224,3 @@
         </div>
     </FormWindow>
 {/if}
-
-{#if deletingReport}
-    <ConfirmationDialog
-        title="Delete report"
-        text={`Are you sure you want to delete "${deletingReport.title}" (${deletingReport.startDate} to ${deletingReport.endDate})?`}
-        acceptText="Delete"
-        onClose={() => (deletingReport = null)}
-        onCancel={() => (deletingReport = null)}
-        onAccept={confirmDelete}
-    />
-{/if}
-
-<style>
-    .action-btn :global(svg) {
-        height: 1rem;
-        width: 1rem;
-        fill: currentColor;
-    }
-</style>

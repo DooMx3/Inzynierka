@@ -79,7 +79,7 @@ describe('SprayingPanel', () => {
             return new Response('[]', { status: 200 });
         }) as unknown as typeof fetch;
 
-        render(SprayingPanel, { mode: 'completed' });
+        render(SprayingPanel);
 
         await waitFor(() => {
             expect(screen.getByText('18 L')).toBeInTheDocument();
@@ -91,81 +91,18 @@ describe('SprayingPanel', () => {
         );
         expect(screen.getByText('Sprayer #2 (Sprayer)')).toBeInTheDocument();
         expect(screen.getByText(/Inspection valid until: 2028-04-01/)).toBeInTheDocument();
-    });
 
-    it('renders planned sprayings (including null sprayingDate from backend) and marks one completed', async () => {
-        let records: {
-            id: string;
-            fieldId: string;
-            equipmentId: string;
-            substanceId: string;
-            sprayingDate: string | null;
-            quantity: number;
-            due: string;
-        }[] = [
-            {
-                id: 'sp-planned-null',
-                fieldId: 'f-1',
-                equipmentId: 'eq-1',
-                substanceId: 's-1',
-                sprayingDate: null,
-                quantity: 25,
-                due: '2026-06-01T12:00:00.000Z',
-            },
-        ];
+        await fireEvent.click(screen.getByRole('button', { name: 'New spraying' }));
+        expect(screen.getByText('Add spraying record')).toBeInTheDocument();
+        expect(screen.getByLabelText('Spraying date')).toBeInTheDocument();
+        expect(screen.queryByLabelText(/due date/i)).not.toBeInTheDocument();
+        expect(screen.queryByText('Due date (optional)')).not.toBeInTheDocument();
 
-        globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            if (url.startsWith('/api/spraying/') && init?.method === 'PUT') {
-                const body = JSON.parse(String(init.body));
-                records = [{ ...records[0]!, sprayingDate: body.sprayingDate }];
-                return new Response(JSON.stringify(records[0]), { status: 200 });
-            }
-            if (url === '/api/spraying') {
-                return new Response(JSON.stringify(records), { status: 200 });
-            }
-            if (url === '/api/fields') {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            id: 'f-1',
-                            areaAre: 30,
-                            grapeVariety: 'SOLARIS',
-                            grapeVarietyName: 'Solaris',
-                            grapeColor: 'WHITE',
-                            active: true,
-                        },
-                    ]),
-                    { status: 200 },
-                );
-            }
-            if (url === '/api/equipment') {
-                return new Response(
-                    JSON.stringify([
-                        { id: 'eq-1', name: 'Sprayer #1', type: 'Sprayer', active: true },
-                    ]),
-                    { status: 200 },
-                );
-            }
-            if (url === '/api/substances') {
-                return new Response(
-                    JSON.stringify([{ id: 's-1', name: 'Copper', active: true }]),
-                    { status: 200 },
-                );
-            }
-            return new Response('[]', { status: 200 });
-        }) as unknown as typeof fetch;
-
-        render(SprayingPanel, { mode: 'planned' });
-
-        await waitFor(() => {
-            expect(screen.getByText('Copper')).toBeInTheDocument();
-        });
-
-        await fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
-
-        await waitFor(() => {
-            expect(screen.getByText('No planned sprayings scheduled.')).toBeInTheDocument();
-        });
+        await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        expect(screen.getByText('Edit spraying record')).toBeInTheDocument();
+        expect(screen.getByLabelText('Spraying date')).toBeInTheDocument();
+        expect(screen.queryByLabelText(/due date/i)).not.toBeInTheDocument();
+        expect(screen.queryByText('Due date (optional)')).not.toBeInTheDocument();
     });
 });

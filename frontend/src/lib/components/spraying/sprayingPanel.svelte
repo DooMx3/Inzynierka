@@ -2,7 +2,6 @@
     import { onMount } from "svelte";
     import editIcon from "$lib/assets/edit.svg?raw";
     import closeIcon from "$lib/assets/close.svg?raw";
-    import checkIcon from "$lib/assets/check.svg?raw";
     import AddButton from "$lib/components/buttons/addButton.svelte";
     import Button from "$lib/components/buttons/button.svelte";
     import ConfirmationDialog from "$lib/components/confirmationDialog/confirmationDialog.svelte";
@@ -20,19 +19,12 @@
         createSpraying,
         deleteSpraying,
         getSprayings,
-        isPlannedSpraying,
         toDateInputValue,
         updateSpraying,
         type SprayingRecord,
     } from "$lib/api/spraying";
     import { getSubstances, type Substance } from "$lib/api/substances";
     import { session } from "$lib/stores/session.svelte";
-
-    let {
-        mode = "completed",
-    }: {
-        mode?: "completed" | "planned";
-    } = $props();
 
     let records = $state<SprayingRecord[]>([]);
     let fields = $state<VineyardField[]>([]);
@@ -55,7 +47,6 @@
     let formSubstanceId = $state("");
     let formQuantity = $state("");
     let formSprayingDate = $state("");
-    let formDueDate = $state("");
     let formError = $state("");
     let formPending = $state(false);
     let showValidation = $state(false);
@@ -67,7 +58,6 @@
     const canAccess = $derived(
         Boolean(session.user?.roles.some((role) => role === "WORKER" || role === "OWNER")),
     );
-    const isPlannedMode = $derived(mode === "planned");
 
     const load = async (showSpinner = records.length === 0) => {
         if (showSpinner) {
@@ -133,6 +123,7 @@
         return found ? found.name : `Substance ${id.slice(0, 8)}`;
     };
 
+
     const filterOptions = $derived([
         { value: "all", label: "All fields" },
         ...fields.map((field) => ({
@@ -143,11 +134,9 @@
 
     const visibleRecords = $derived.by(() => {
         const needle = query.trim().toLowerCase();
-        const now = new Date();
 
         const matched = records.filter((record) => {
-            const planned = isPlannedSpraying(record, undefined, now);
-            if (isPlannedMode !== planned) {
+            if (!record.sprayingDate?.trim()) {
                 return false;
             }
             if (filter !== "all" && record.fieldId !== filter) {
@@ -181,22 +170,11 @@
             if (sort === "quantity") {
                 return right.quantity - left.quantity;
             }
-            const leftDate = isPlannedMode ? left.due : left.sprayingDate;
-            const rightDate = isPlannedMode ? right.due : right.sprayingDate;
-            return isPlannedMode
-                ? leftDate.localeCompare(rightDate)
-                : rightDate.localeCompare(leftDate);
+            return right.sprayingDate.localeCompare(left.sprayingDate);
         });
 
         return matched;
     });
-
-    const isDueOverdue = (dueIso: string) => {
-        if (!dueIso) {
-            return false;
-        }
-        return Date.parse(dueIso) < Date.now();
-    };
 
     const openCreate = () => {
         editingRecord = null;
@@ -204,10 +182,7 @@
         formEquipmentId = equipmentList[0]?.id ?? "";
         formSubstanceId = substances[0]?.id ?? "";
         formQuantity = "";
-        const today = new Date().toISOString().slice(0, 10);
-        const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-        formSprayingDate = isPlannedMode ? "" : today;
-        formDueDate = isPlannedMode ? tomorrow : today;
+        formSprayingDate = new Date().toISOString().slice(0, 10);
         formError = "";
         showValidation = false;
         formOpen = true;
@@ -220,7 +195,6 @@
         formSubstanceId = record.substanceId;
         formQuantity = String(record.quantity);
         formSprayingDate = toDateInputValue(record.sprayingDate);
-        formDueDate = toDateInputValue(record.due);
         formError = "";
         showValidation = false;
         formOpen = true;
@@ -240,11 +214,7 @@
             formError = "Quantity must be a positive integer.";
             return;
         }
-        if (isPlannedMode && !formDueDate) {
-            formError = "Due date is required for a planned spraying.";
-            return;
-        }
-        if (!isPlannedMode && !formSprayingDate) {
+        if (!formSprayingDate) {
             formError = "Spraying date is required.";
             return;
         }
@@ -257,13 +227,13 @@
                 equipmentId: formEquipmentId,
                 substanceId: formSubstanceId,
                 quantity: Math.round(parsedQuantity),
-                sprayingDate: isPlannedMode ? null : formSprayingDate,
-                due: formDueDate || null,
+                sprayingDate: formSprayingDate,
+                due: null,
             };
             if (editingRecord) {
-                await updateSpraying(editingRecord.id, payload, isPlannedMode);
+                await updateSpraying(editingRecord.id, payload);
             } else {
-                await createSpraying(payload, isPlannedMode);
+                await createSpraying(payload);
             }
             formOpen = false;
             editingRecord = null;
@@ -272,27 +242,6 @@
             formError = error instanceof Error ? error.message : "Could not save spraying record.";
         } finally {
             formPending = false;
-        }
-    };
-
-    const markCompleted = async (record: SprayingRecord) => {
-        try {
-            await updateSpraying(
-                record.id,
-                {
-                    fieldId: record.fieldId,
-                    equipmentId: record.equipmentId,
-                    substanceId: record.substanceId,
-                    quantity: record.quantity,
-                    sprayingDate: new Date().toISOString(),
-                    due: record.due || null,
-                },
-                false,
-            );
-            await load();
-        } catch (error) {
-            loadError =
-                error instanceof Error ? error.message : "Could not mark spraying as completed.";
         }
     };
 
@@ -331,10 +280,7 @@
 
         <div class="flex justify-end">
             <div class="w-fit min-w-60 max-w-full">
-                <AddButton
-                    text={isPlannedMode ? "New planned spraying" : "New spraying"}
-                    onClick={openCreate}
-                />
+                <AddButton text="New spraying" onClick={openCreate} />
             </div>
         </div>
 
@@ -342,12 +288,10 @@
             bind:query={draftQuery}
             bind:sort
             bind:filter
-            searchLabel={isPlannedMode
-                ? "What planned spraying are you looking for?"
-                : "What spraying record are you looking for?"}
+            searchLabel="What spraying record are you looking for?"
             searchPlaceholder="Search by substance, field, equipment, or date..."
             sortOptions={[
-                { value: "date", label: isPlannedMode ? "Due date" : "Spraying date" },
+                { value: "date", label: "Spraying date" },
                 { value: "field", label: "Field" },
                 { value: "substance", label: "Substance" },
                 { value: "quantity", label: "Quantity" },
@@ -363,20 +307,16 @@
         {:else if loadError}
             <p class="text-sm text-[#8f3d32]" role="alert">{loadError}</p>
         {:else}
-            {#key `${mode}|${query}|${sort}|${filter}`}
+            {#key `${query}|${sort}|${filter}`}
                 <ResultsTable
                     rows={visibleRecords}
-                    emptyLabel={isPlannedMode
-                        ? "No planned sprayings scheduled."
-                        : "No completed spraying records found."}
+                    emptyLabel="No completed spraying records found."
                 >
                     {#snippet head()}
                         <th class="px-4 py-3 font-bold">Substance</th>
                         <th class="px-4 py-3 font-bold">Field</th>
                         <th class="px-4 py-3 font-bold">Quantity</th>
-                        <th class="px-4 py-3 font-bold">
-                            {isPlannedMode ? "Due date" : "Spraying date"}
-                        </th>
+                        <th class="px-4 py-3 font-bold">Spraying date</th>
                         <th class="px-4 py-3 font-bold">Status</th>
                         <th class="px-4 py-3"></th>
                     {/snippet}
@@ -384,7 +324,6 @@
                         {@const equipment = equipmentById.get(record.equipmentId)}
                         <TableRow
                             {index}
-                            highlighted={isPlannedMode && isDueOverdue(record.due)}
                             expandLabel={`Expand spraying details for ${substanceLabel(record.substanceId)}`}
                         >
                             {#snippet cells()}
@@ -394,33 +333,13 @@
                                 <td class="px-4 py-3">{fieldLabel(record.fieldId)}</td>
                                 <td class="px-4 py-3">{record.quantity} L</td>
                                 <td class="px-4 py-3">
-                                    {toDateInputValue(isPlannedMode ? record.due : record.sprayingDate)}
+                                    {toDateInputValue(record.sprayingDate)}
                                 </td>
                                 <td class="px-4 py-3">
-                                    {#if isPlannedMode}
-                                        {#if isDueOverdue(record.due)}
-                                            <StatusBadge label="Overdue" tone="danger" />
-                                        {:else}
-                                            <StatusBadge label="Planned" tone="secondary" />
-                                        {/if}
-                                    {:else}
-                                        <StatusBadge label="Completed" tone="primary" />
-                                    {/if}
+                                    <StatusBadge label="Completed" tone="primary" />
                                 </td>
                             {/snippet}
                             {#snippet actions()}
-                                {#if isPlannedMode}
-                                    <div class="w-36">
-                                        <Button
-                                            svg={checkIcon}
-                                            text="Complete"
-                                            isFolded={false}
-                                            gentle={true}
-                                            class="bg-[#3f2e22] text-white fill-white"
-                                            onClick={() => void markCompleted(record)}
-                                        />
-                                    </div>
-                                {/if}
                                 <div class="w-28">
                                     <Button
                                         svg={editIcon}
@@ -473,9 +392,7 @@
                                             Recorded execution date
                                         </span>
                                         <span class="font-medium text-[#3f2e22]">
-                                            {isPlannedMode
-                                                ? "Pending execution"
-                                                : toDateInputValue(record.sprayingDate)}
+                                            {toDateInputValue(record.sprayingDate)}
                                         </span>
                                     </div>
                                 </div>
@@ -490,13 +407,7 @@
 
 {#if formOpen}
     <FormWindow
-        title={editingRecord
-            ? isPlannedMode
-                ? "Edit planned spraying"
-                : "Edit spraying record"
-            : isPlannedMode
-              ? "Schedule planned spraying"
-              : "Add spraying record"}
+        title={editingRecord ? "Edit spraying record" : "Add spraying record"}
         showBreadcrumbs={false}
         acceptText={editingRecord ? "Save" : "Apply"}
         onClose={() => (formOpen = false)}
@@ -558,26 +469,12 @@
                 invalid={showValidation && (!Number.isFinite(Number(formQuantity)) || Number(formQuantity) <= 0)}
             />
 
-            {#if isPlannedMode}
-                <InputField
-                    label="Due date"
-                    type="date"
-                    bind:value={formDueDate}
-                    invalid={showValidation && !formDueDate}
-                />
-            {:else}
-                <InputField
-                    label="Spraying date"
-                    type="date"
-                    bind:value={formSprayingDate}
-                    invalid={showValidation && !formSprayingDate}
-                />
-                <InputField
-                    label="Due date (optional)"
-                    type="date"
-                    bind:value={formDueDate}
-                />
-            {/if}
+            <InputField
+                label="Spraying date"
+                type="date"
+                bind:value={formSprayingDate}
+                invalid={showValidation && !formSprayingDate}
+            />
 
             {#if formError}
                 <p class="text-sm text-[#8f3d32]" role="alert">{formError}</p>

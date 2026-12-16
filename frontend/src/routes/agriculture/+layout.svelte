@@ -8,7 +8,6 @@
 
     const tabs = [
         { label: "Sprayings", href: "/agriculture/sprayings" },
-        { label: "Planned sprayings", href: "/agriculture/planned-sprayings" },
         { label: "Pests & diseases", href: "/agriculture/pests" },
         { label: "Harvests", href: "/agriculture/harvests" },
     ];
