@@ -147,7 +147,7 @@
         <div class="flex flex-col gap-0.5 border-b border-[#e4d8cb] pb-3">
             <h2 class="text-lg font-semibold text-[#3f2e22]">Generate vineyard report</h2>
             <p class="text-xs text-zinc-600">
-                Select report scope and date range to compute KPIs and archive a snapshot.
+                Select report scope and date range to compute KPIs and download the result.
             </p>
         </div>
 

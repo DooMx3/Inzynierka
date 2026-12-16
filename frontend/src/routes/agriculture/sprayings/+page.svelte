@@ -6,4 +6,4 @@
     <title>Sprayings · Vinery</title>
 </svelte:head>
 
-<SprayingPanel mode="completed" />
+<SprayingPanel />

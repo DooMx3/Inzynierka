@@ -1,26 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, afterEach } from 'bun:test';
 import {
     buildServerReportRequest,
-    deleteSavedReport,
     EmptyReportPeriodError,
     fetchServerReportPdf,
     generateReport,
-    getSavedReports,
 } from './reports';
 
-describe('reports API & storage', () => {
+describe('reports API', () => {
     const originalFetch = globalThis.fetch;
-
-    beforeEach(() => {
-        localStorage.clear();
-    });
 
     afterEach(() => {
         globalThis.fetch = originalFetch;
-        localStorage.clear();
     });
 
-    it('generates and persists a report when period data exists, and deletes saved reports', async () => {
+    it('generates a report when period data exists without persisting it', async () => {
         globalThis.fetch = (async (input: RequestInfo | URL) => {
             const url = String(input);
             if (url.startsWith('/api/fields')) {
@@ -76,7 +69,7 @@ describe('reports API & storage', () => {
             return new Response(JSON.stringify([]), { status: 200 });
         }) as unknown as typeof fetch;
 
-        const saved = await generateReport(
+        const generated = await generateReport(
             {
                 type: 'PRODUCTION_EFFICIENCY',
                 startDate: '2026-01-01',
@@ -86,10 +79,10 @@ describe('reports API & storage', () => {
             'owner@vineyard.pl',
         );
 
-        expect(saved.emailQueuedTo).toBe('owner@vineyard.pl');
-        expect(saved.content.kpis[0]?.value).toBe('500 kg/ha');
-        expect(saved.serverHtml).toContain('Efficiency Report');
-        expect(buildServerReportRequest(saved.parameters)).toEqual({
+        expect(generated.emailQueuedTo).toBe('owner@vineyard.pl');
+        expect(generated.content.kpis[0]?.value).toBe('500 kg/ha');
+        expect(generated.serverHtml).toContain('Efficiency Report');
+        expect(buildServerReportRequest(generated.parameters)).toEqual({
             fromDate: '2026-01-01',
             toDate: '2026-12-31',
             batchIds: ['550e8400-e29b-41d4-a716-446655440000'],
@@ -97,13 +90,10 @@ describe('reports API & storage', () => {
             operationIds: [],
             aggregation: 'MONTHLY',
         });
+        expect(localStorage.getItem('wms_generated_reports_v1')).toBeNull();
 
-        const pdfBlob = await fetchServerReportPdf(saved.parameters);
+        const pdfBlob = await fetchServerReportPdf(generated.parameters);
         expect(pdfBlob.size).toBe(4);
-        expect(getSavedReports()).toHaveLength(1);
-
-        deleteSavedReport(saved.id);
-        expect(getSavedReports()).toHaveLength(0);
     });
 
     it('throws EmptyReportPeriodError when no records match the period', async () => {

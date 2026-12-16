@@ -19,12 +19,7 @@
         type Organisation,
     } from "$lib/api/organisation";
     import { getPestObservations, type PestObservation } from "$lib/api/pests";
-    import {
-        getPlannedSprayingIds,
-        getSprayings,
-        isPlannedSpraying,
-        type SprayingRecord,
-    } from "$lib/api/spraying";
+    import { getSprayings, type SprayingRecord } from "$lib/api/spraying";
     import {
         TASK_TYPE_LABELS,
         completeTask,
@@ -50,7 +45,6 @@
     let harvests = $state<HarvestRecord[]>([]);
     let fields = $state<VineyardField[]>([]);
     let batches = $state<ProductionBatch[]>([]);
-    let plannedSprayingIds = $state<Set<string>>(new Set());
 
     let loading = $state(true);
     let completingTaskId = $state<string | null>(null);
@@ -74,7 +68,6 @@
             return;
         }
 
-        plannedSprayingIds = getPlannedSprayingIds();
         const workerMode = roles.includes("WORKER");
         const oenologistMode = roles.includes("OENOLOGIST");
 
@@ -145,17 +138,12 @@
             .slice(0, 6);
     });
 
-    const plannedSprayings = $derived.by(() => {
-        const todayIso = new Date().toISOString().slice(0, 10);
-        return sprayings
-            .filter(
-                (item) =>
-                    isPlannedSpraying(item, plannedSprayingIds) ||
-                    (Boolean(item.due) && item.due.slice(0, 10) >= todayIso),
-            )
-            .sort((a, b) => (a.due || a.sprayingDate).localeCompare(b.due || b.sprayingDate))
-            .slice(0, 4);
-    });
+    const recentSprayings = $derived(
+        [...sprayings]
+            .filter((item) => Boolean(item.sprayingDate?.trim()))
+            .sort((a, b) => b.sprayingDate.localeCompare(a.sprayingDate))
+            .slice(0, 4),
+    );
 
     const latestPests = $derived(
         [...pestObservations]
@@ -419,42 +407,35 @@
                 </div>
 
                 <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-                    <!-- Planned Sprayings -->
+                    <!-- Recent Sprayings -->
                     <div class="rounded-xl border border-[#d9cbbd] bg-[#fbf7f2] p-4">
                         <div class="mb-2.5 flex items-center justify-between">
                             <h4 class="text-sm font-bold text-[#3f2e22]">
-                                Upcoming &amp; Overdue Sprayings
+                                Recent Sprayings
                             </h4>
                             <a
-                                href="/agriculture/planned-sprayings"
+                                href="/agriculture/sprayings"
                                 class="text-xs font-semibold text-[#6b4f3a] hover:underline"
                             >
-                                Schedule →
+                                Log →
                             </a>
                         </div>
                         <ul class="divide-y divide-[#e4d8cb] text-sm">
-                            {#each plannedSprayings as spraying (spraying.id)}
-                                {@const overdue =
-                                    Boolean(spraying.due) &&
-                                    spraying.due.slice(0, 10) <
-                                        new Date().toISOString().slice(0, 10)}
+                            {#each recentSprayings as spraying (spraying.id)}
                                 <li class="flex items-center justify-between gap-2 py-2">
                                     <div>
                                         <span class="block font-medium text-[#3f2e22]">
                                             {resolveFieldLabel(spraying.fieldId)}
                                         </span>
                                         <span class="text-xs text-zinc-500">
-                                            Due {formatShortDate(spraying.due || spraying.sprayingDate)} • {spraying.quantity} L
+                                            {formatShortDate(spraying.sprayingDate)} • {spraying.quantity} L
                                         </span>
                                     </div>
-                                    <StatusBadge
-                                        label={overdue ? "Overdue" : "Planned"}
-                                        tone={overdue ? "danger" : "secondary"}
-                                    />
+                                    <StatusBadge label="Completed" tone="success" />
                                 </li>
                             {:else}
                                 <li class="py-4 text-center text-xs text-zinc-500">
-                                    No planned sprayings scheduled.
+                                    No spraying treatments recorded yet.
                                 </li>
                             {/each}
                         </ul>

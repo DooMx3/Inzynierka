@@ -308,7 +308,7 @@ describe('Differentiated Vineyard Dashboards', () => {
         expect(screen.queryByText('Foreign Vineyard Wine')).not.toBeInTheDocument();
 
         expect(
-            screen.getByRole('heading', { name: 'Recent & Planned Sprayings' }),
+            screen.getByRole('heading', { name: 'Recent Sprayings' }),
         ).toBeInTheDocument();
         expect(screen.getByText('120 L')).toBeInTheDocument();
     });
